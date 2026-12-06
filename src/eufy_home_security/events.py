@@ -824,6 +824,11 @@ class SecurityEvent:
         the same detection differently is the same occurrence, else the ``event_type``.
         """
         if self.unique_id is not None:
+            # A T8203 doorbell press carries the same unique_id as the person/motion
+            # detection before it (one recording): key it by kind too, or the ring is
+            # dropped as a repeat of that detection.
+            if self.detection is not None and self.detection not in DETECTION_KINDS:
+                return f"unique:{self.unique_id}:{_kind_token(self)}"
             return f"unique:{self.unique_id}"
         if self.device_sn is None:
             return None

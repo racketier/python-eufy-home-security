@@ -829,6 +829,34 @@ def test_doorbell_press_in_person_session_is_not_swallowed() -> None:
     assert not admitted_ring_2.enriches
 
 
+def test_doorbell_press_sharing_person_unique_id_is_not_swallowed() -> None:
+    """Captured from a real T8203 ring (2026-12-06): PERSON push_count 1, PERSON with a
+    picture push_count 2, then DOORBELL_PRESS push_count 3, all three with one
+    unique_id, one session_id and one trigger_time. The ring must be admitted once."""
+    dedupe = EventDeduplicator()
+    person_1 = SecurityEvent(
+        source=EventSource.CLOUD,
+        device_sn="T8203TEST",
+        msg_type=18,
+        event_type=DetectionType.PERSON,
+        event_time_ms=1_700_000_005_678,
+        unique_id="0123456789abcdef0123456789abcdef",
+        session_id="20000101_000000",
+        push_count=1,
+    )
+    person_2 = dataclasses.replace(person_1, pic_url="https://example.invalid/p.jpg", push_count=2)
+    ring = dataclasses.replace(person_2, event_type=DetectionType.DOORBELL_PRESS, push_count=3)
+    ring_other_channel = dataclasses.replace(ring, source=EventSource.P2P)
+
+    assert dedupe.admit(person_1) is person_1
+    enriched = dedupe.admit(person_2)
+    assert enriched is not None and enriched.enriches
+    admitted = dedupe.admit(ring)
+    assert admitted is ring
+    assert not admitted.enriches
+    assert dedupe.admit(ring_other_channel) is None
+
+
 @pytest.mark.parametrize(
     ("fields", "sources"),
     [
