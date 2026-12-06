@@ -828,6 +828,15 @@ class SecurityEvent:
         if self.device_sn is None:
             return None
         if self.session_id is not None:
+            # A doorbell press (or other non-detection event) sharing a recording
+            # session_id with a preceding motion/person detection is a distinct event,
+            # and a later press in the same session is a new ring.
+            if self.detection is DetectionType.DOORBELL_PRESS:
+                if self.event_time_ms is not None:
+                    return f"{self.device_sn}:{self.event_time_ms // 1000}:{_kind_token(self)}"
+                return f"session:{self.device_sn}:{self.session_id}:{_kind_token(self)}"
+            if self.detection is not None and self.detection not in DETECTION_KINDS:
+                return f"session:{self.device_sn}:{self.session_id}:{_kind_token(self)}"
             return f"session:{self.device_sn}:{self.session_id}"
         if self.event_time_ms is None:
             return None

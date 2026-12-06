@@ -790,6 +790,45 @@ def test_pushes_of_one_session_are_one_detection() -> None:
     assert dedupe.admit(other) is other
 
 
+def test_doorbell_press_in_person_session_is_not_swallowed() -> None:
+    """T8203 sends PERSON (push_count 1, 2 with pic_url) then DOORBELL_PRESS (push_count 3)
+    with the same session_id; the ring must still be admitted as a distinct event."""
+    dedupe = EventDeduplicator()
+    person_1 = SecurityEvent(
+        source=EventSource.CLOUD,
+        device_sn="T8203TEST",
+        msg_type=18,
+        event_type=DetectionType.PERSON,
+        event_time_ms=1_700_000_005_678,
+        session_id="s-1",
+        push_count=1,
+    )
+    person_2 = dataclasses.replace(
+        person_1,
+        pic_url="https://example.invalid/p.jpg",
+        push_count=2,
+    )
+    ring_1 = dataclasses.replace(
+        person_2,
+        event_type=DetectionType.DOORBELL_PRESS,
+        event_time_ms=1_700_000_008_000,
+        push_count=3,
+    )
+    ring_1_dup = dataclasses.replace(ring_1, source=EventSource.P2P, event_time_ms=1_700_000_008_400)
+    ring_2 = dataclasses.replace(ring_1, event_time_ms=1_700_000_014_000, push_count=4)
+
+    assert dedupe.admit(person_1) is person_1
+    enriched = dedupe.admit(person_2)
+    assert enriched is not None and enriched.enriches
+    admitted_ring_1 = dedupe.admit(ring_1)
+    assert admitted_ring_1 is ring_1
+    assert not admitted_ring_1.enriches
+    assert dedupe.admit(ring_1_dup) is None
+    admitted_ring_2 = dedupe.admit(ring_2)
+    assert admitted_ring_2 is ring_2
+    assert not admitted_ring_2.enriches
+
+
 @pytest.mark.parametrize(
     ("fields", "sources"),
     [
